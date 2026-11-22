@@ -1,20 +1,37 @@
-"""
-spec.py -- Reading the token specification file (tokens.spec)
+# spec.py - reads the token list from tokens.spec
+# each line is:  NAME   regex
+# empty lines and lines starting with # are skipped
 
-OWNER:     Yaser
-TESTED BY: Nawaf (cross-test on Sat Nov 28)
-DEADLINE:  Fri Nov 27
-
-Task (Work_Split.pdf, Section 4):
-  - read_spec(path): return an ordered list of (name, regex).
-    Skip blank lines and lines starting with '#'.
-    Split each line at the FIRST run of spaces; the rest of the line
-    (without the newline) is the regex.
-
-Rules: Python standard library only, never import re. This file does not print.
-"""
+from regex_parser import RegexError
 
 
 def read_spec(path):
-    """Return [(name, regex), ...] in file order. TODO (Yaser)."""
-    raise NotImplementedError
+    specs = []
+    line_number = 0
+
+    with open(path, "r") as f:
+        for line in f:
+            line_number += 1
+            line = line.rstrip("\r\n")
+
+            if line.strip() == "" or line.strip().startswith("#"):
+                continue
+
+            # name is everything before the first space or tab
+            i = 0
+            while i < len(line) and line[i] not in " \t":
+                i += 1
+            name = line[:i]
+
+            # skip the spaces, the rest of the line is the regex
+            # (don't split on every space, the WS regex has a space in it)
+            while i < len(line) and line[i] in " \t":
+                i += 1
+            regex = line[i:]
+
+            if regex == "":
+                raise RegexError("tokens.spec line %d: %s has no regex" % (line_number, name))
+
+            specs.append((name, regex))
+
+    return specs
