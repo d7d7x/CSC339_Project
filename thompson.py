@@ -42,10 +42,7 @@ _next_state = 0
 
 
 def new_state():
-    """Return a fresh unique integer state id (0, 1, 2, ...).
-
-    Already working: Yaser joins all NFAs into one, so ids must never repeat.
-    """
+    """Return a fresh unique integer state id (0, 1, 2, ...)."""
     global _next_state
     s = _next_state
     _next_state += 1
@@ -56,84 +53,153 @@ def add_edge(trans, src, label, dst):
     """Add an edge src --label--> dst to `trans`.
 
     label is a frozenset of characters, or None for an epsilon edge.
-    TODO (Abdulrahman)
     """
-    # TODO (Abdulrahman)
-    pass
+    if src not in trans:
+        trans[src] = []
+    if dst not in trans:
+        trans[dst] = []
+    trans[src].append((label, dst))
+
+
+def copy_edges(trans, other):
+    """Copy every edge of the NFA `other` into `trans`."""
+    for state in other.trans:
+        if state not in trans:
+            trans[state] = []
+        for edge in other.trans[state]:
+            trans[state].append(edge)
 
 
 def print_nfa(nfa):
-    """Debug helper: print start, accept and every edge. TODO (Abdulrahman)."""
-    # TODO (Abdulrahman)
-    pass
+    """Debug helper: print start, accept and every edge."""
+    print("start:", nfa.start, "  accept:", nfa.accept)
+    for state in sorted(nfa.trans):
+        for label, target in nfa.trans[state]:
+            if label is None:
+                text = "eps"
+            else:
+                text = "".join(sorted(label))
+            print("  ", state, "--", text, "-->", target)
 
 
 # ---- Thompson rules: each returns a new NFA ----
 
 def nfa_charset(chars):
-    """2 states, one edge labelled with the char set. TODO (Abdulrahman)."""
-    # TODO (Abdulrahman)
-    return _placeholder_nfa()
+    """2 states, one edge labelled with the char set.
+
+        start --chars--> accept
+    """
+    start = new_state()
+    accept = new_state()
+    trans = {}
+    add_edge(trans, start, chars, accept)
+    return NFA(start, accept, trans)
 
 
 def nfa_concat(a, b):
-    """Epsilon from a.accept to b.start. TODO (Abdulrahman)."""
-    # TODO (Abdulrahman)
-    return _placeholder_nfa()
+    """Epsilon from a.accept to b.start.
+
+        a.start ... a.accept --eps--> b.start ... b.accept
+    """
+    trans = {}
+    copy_edges(trans, a)
+    copy_edges(trans, b)
+    add_edge(trans, a.accept, None, b.start)
+    return NFA(a.start, b.accept, trans)
 
 
 def nfa_union(a, b):
     """New start with epsilon to both; both accepts epsilon to a new accept.
-    TODO (Abdulrahman)
+
+               --eps--> a --eps--
+        start                     accept
+               --eps--> b --eps--
     """
-    # TODO (Abdulrahman)
-    return _placeholder_nfa()
+    start = new_state()
+    accept = new_state()
+    trans = {}
+    copy_edges(trans, a)
+    copy_edges(trans, b)
+    add_edge(trans, start, None, a.start)
+    add_edge(trans, start, None, b.start)
+    add_edge(trans, a.accept, None, accept)
+    add_edge(trans, b.accept, None, accept)
+    return NFA(start, accept, trans)
 
 
 def nfa_star(a):
     """New start/accept, epsilon to skip, epsilon to loop back.
-    TODO (Abdulrahman)
+
+        start --eps--> a --eps--> accept
+        start --eps------------->  accept   (skip: zero times)
+        a.accept --eps--> a.start           (loop: again)
     """
-    # TODO (Abdulrahman)
-    return _placeholder_nfa()
+    start = new_state()
+    accept = new_state()
+    trans = {}
+    copy_edges(trans, a)
+    add_edge(trans, start, None, a.start)
+    add_edge(trans, a.accept, None, accept)
+    add_edge(trans, start, None, accept)
+    add_edge(trans, a.accept, None, a.start)
+    return NFA(start, accept, trans)
 
 
 def nfa_plus(a):
-    """a+ : like star but without the skip edge. TODO (Abdulrahman)."""
-    # TODO (Abdulrahman)
-    return _placeholder_nfa()
+    """a+ : like star but without the skip edge (must go through a once)."""
+    start = new_state()
+    accept = new_state()
+    trans = {}
+    copy_edges(trans, a)
+    add_edge(trans, start, None, a.start)
+    add_edge(trans, a.accept, None, accept)
+    add_edge(trans, a.accept, None, a.start)
+    return NFA(start, accept, trans)
 
 
 def nfa_opt(a):
-    """a? : a | epsilon (epsilon edge from start to accept).
-    TODO (Abdulrahman)
-    """
-    # TODO (Abdulrahman)
-    return _placeholder_nfa()
+    """a? : a | epsilon (epsilon edge from start to accept)."""
+    start = new_state()
+    accept = new_state()
+    trans = {}
+    copy_edges(trans, a)
+    add_edge(trans, start, None, a.start)
+    add_edge(trans, a.accept, None, accept)
+    add_edge(trans, start, None, accept)
+    return NFA(start, accept, trans)
 
 
 def build(node):
-    """AST node -> NFA, bottom-up. Calls the nfa_* rule for the node type.
-    TODO (Abdulrahman)
-    """
-    # TODO (Abdulrahman)
-    return _placeholder_nfa()
+    """AST node -> NFA, bottom-up. Calls the nfa_* rule for the node type."""
+    if type(node) == Sym:
+        return nfa_charset(node.chars)
+
+    if type(node) == Concat:
+        left = build(node.left)
+        right = build(node.right)
+        return nfa_concat(left, right)
+
+    if type(node) == Union:
+        left = build(node.left)
+        right = build(node.right)
+        return nfa_union(left, right)
+
+    if type(node) == Star:
+        return nfa_star(build(node.child))
+
+    if type(node) == Plus:
+        return nfa_plus(build(node.child))
+
+    if type(node) == Opt:
+        return nfa_opt(build(node.child))
+
+    raise RegexError("unknown AST node %r" % (node,))
 
 
 def regex_to_nfa(regex):
     """Parse `regex` and build its epsilon-NFA: build(parse(regex)).
 
     Raises RegexError for a bad regex (from parse).
-    TODO (Abdulrahman). The placeholder returns a valid NFA with no edges
-    (it matches nothing), so Yaser's build_dfa can call it now.
     """
-    # TODO (Abdulrahman)
-    return _placeholder_nfa()
-
-
-def _placeholder_nfa():
-    """Temporary: a correct-shape NFA that matches nothing.
-    Delete it when the real rules are done.
-    """
-    start, accept = new_state(), new_state()
-    return NFA(start, accept, {start: [], accept: []})
+    tree = parse(regex)
+    return build(tree)

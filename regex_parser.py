@@ -102,54 +102,81 @@ class Opt:
 # ---- Stage 1a: regex string -> items ----
 
 def tokenize_regex(regex):
-    """Regex string -> list of items.
-
-    Each item is a frozenset of characters (a char set) or one of the
-    operator strings | * + ? ( ).
-    Example: "a[0-9]*" -> [frozenset({'a'}), frozenset('0123456789'), '*']
-
-    TODO (Abdulrahman): walk the string, use read_escape after a backslash
-    and read_char_class for '['. Raise RegexError for a trailing backslash.
-    """
-    # TODO (Abdulrahman)
-    return []
+    output = []
+    i = 0
+    while i < len(regex):
+        ch = regex[i]
+        if ch == "[":
+            char, i = read_char_class(regex, i)
+            output.append(char)
+        elif ch == "\\":
+            if i + 1 >= len(regex):
+                raise RegexError("trailing \\ at end of regex")
+            output.append(frozenset(read_escape(regex[i + 1])))
+            i += 2
+        elif ch in "|*+?()":
+            output.append(ch)
+            i += 1
+        else:
+            output.append(frozenset(regex[i]))
+            i += 1
+    return output
 
 
 def read_char_class(regex, i):
-    """Read a class that starts at regex[i] == '['.
-
-    Return (charset, next_index), where next_index is the position just
-    after the closing ']'. Expands ranges like a-z.
-    Raise RegexError for a missing ']', an empty [] or a reversed range [z-a].
-
-    TODO (Abdulrahman)
-    """
-    # TODO (Abdulrahman)
-    return frozenset(), i + 1
+    chars = set()
+    j = i + 1
+    while j < len(regex) and regex[j] != "]":
+        if j + 2 < len(regex) and regex[j + 1] == "-" and regex[j + 2] != "]": # check if it's range ?
+            start = regex[j]
+            end = regex[j + 2]
+            if start > end:
+                raise RegexError("reversed range [%s-%s]" % (start, end))
+            for n in range(ord(start), ord(end) + 1):
+                chars.add(chr(n)) # n is number (n = 48) so we put chr(n) (chr(n) = '0')
+            j += 3
+        else:
+            chars.add(regex[j])
+            j += 1
+    if j >= len(regex):
+        raise RegexError("missing ] for [ at position %d" % i)
+    if not chars: # mean the set is empty
+        raise RegexError("empty [] at position %d" % i)
+    return frozenset(chars), j + 1
 
 
 def read_escape(c):
-    """Character after a backslash -> the literal character it stands for.
-
-    't' -> tab, 'n' -> newline, 'r' -> CR; anything else (+ * ( ) . ? | and
-    backslash) -> that same character.
-
-    TODO (Abdulrahman)
-    """
-    # TODO (Abdulrahman)
-    return c
+    escapes = {"t": "\t", "n": "\n", "r": "\r"}
+    return escapes.get(c, c)
 
 
 def insert_concat(items):
-    """Insert CONCAT between two items when the left one is a char set, ),
-    *, + or ? and the right one is a char set or (.
+    # we put CONCAT between two pieces when the one before is finished
+    # and the current one starts something new
+    result = []
+    for k in range(len(items)):
+        current = items[k]
+        if k > 0:
+            before = items[k - 1]
 
-    Example: ab(c)*d -> a · b · ( c ) * · d
+            before_ends = False
+            if type(before) == frozenset:
+                before_ends = True
+            if before == ")" or before == "*" or before == "+" or before == "?":
+                before_ends = True
 
-    TODO (Abdulrahman)
-    """
-    # TODO (Abdulrahman)
-    return list(items)
+            current_starts = False
+            if type (current) == frozenset:
+                current_starts = True
+            if current == "(":
+                current_starts = True
+
+            if before_ends and current_starts:
+                result.append(CONCAT)
+
+        result.append(current)
+    return result
+
 
 
 # ---- Stage 1a: items -> AST (recursive descent) ----
@@ -168,39 +195,69 @@ class _Parser:
         self.pos = 0
 
     def peek(self):
-        """Return the current item, or None at the end. TODO (Abdulrahman)."""
-        # TODO (Abdulrahman)
+        # return the current item or None at the end
+        if self.pos < len(self.items):
+            return self.items[self.pos]
         return None
 
     def take(self):
-        """Return the current item and move forward. TODO (Abdulrahman)."""
-        # TODO (Abdulrahman)
-        return None
+        # return the current item and move forward
+        item = self.peek()
+        self.pos += 1
+        return item
 
     def parse_union(self):
-        """union := concat ('|' concat)*   TODO (Abdulrahman)."""
-        # TODO (Abdulrahman)
-        return Sym(frozenset())
+        left = self.parse_concat()
+        while self.peek() == "|":
+            self.take()
+            right = self.parse_concat()
+            left = Union(left, right)
+        return left
 
     def parse_concat(self):
-        """concat := postfix (CONCAT postfix)*   TODO (Abdulrahman)."""
-        # TODO (Abdulrahman)
-        return Sym(frozenset())
+        left = self.parse_postfix()
+        while self.peek() == CONCAT:
+            self.take()
+            right = self.parse_postfix()
+            left = Concat(left, right)
+        return left
 
     def parse_postfix(self):
-        """postfix := atom ('*' | '+' | '?')*   TODO (Abdulrahman)."""
-        # TODO (Abdulrahman)
-        return Sym(frozenset())
+        node = self.parse_atom()
+        while self.peek() == "*" or self.peek() == "+" or self.peek() == "?":
+            op = self.take()
+            if op == "*":
+                node = Star(node)
+            elif op == "+":
+                node = Plus(node)
+            else:
+                node = Opt(node)
+        return node
 
     def parse_atom(self):
         """atom := charset | '(' union ')'
 
         Raise RegexError for a missing ')' or an operator with nothing
         before it (*a, a||b).
-        TODO (Abdulrahman)
         """
-        # TODO (Abdulrahman)
-        return Sym(frozenset())
+        item = self.peek()
+
+        if item is None:
+            raise RegexError("regex ends where a character was expected")
+
+        if type(item) == frozenset:
+            self.take()
+            return Sym(item)
+
+        if item == "(":
+            self.take()
+            node = self.parse_union()
+            if self.peek() != ")":
+                raise RegexError("( without )")
+            self.take()
+            return node
+
+        raise RegexError("operator '%s' with nothing before it" % item)
 
 
 def parse(regex):
@@ -208,9 +265,13 @@ def parse(regex):
 
     Steps: tokenize_regex -> insert_concat -> _Parser(items).parse_union(),
     then raise RegexError if items are left over (a stray ')').
-
-    TODO (Abdulrahman). The placeholder returns an empty char set so
-    callers get a real node.
     """
-    # TODO (Abdulrahman)
-    return Sym(frozenset())
+    items = tokenize_regex(regex)
+    items = insert_concat(items)
+    if len(items) == 0:
+        raise RegexError("empty regex")
+    parser = _Parser(items)
+    tree = parser.parse_union()
+    if parser.peek() is not None:
+        raise RegexError("stray ) at item %d" % parser.pos)
+    return tree
