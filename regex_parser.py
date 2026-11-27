@@ -178,18 +178,7 @@ def insert_concat(items):
     return result
 
 
-
-# ---- Stage 1a: items -> AST (recursive descent) ----
-
 class _Parser:
-    """Holds the item list and the current position while parsing.
-
-        union   := concat ('|' concat)*
-        concat  := postfix (CONCAT postfix)*
-        postfix := atom ('*' | '+' | '?')*
-        atom    := charset | '(' union ')'
-    """
-
     def __init__(self, items):
         self.items = items
         self.pos = 0
@@ -224,7 +213,7 @@ class _Parser:
 
     def parse_postfix(self):
         node = self.parse_atom()
-        while self.peek() == "*" or self.peek() == "+" or self.peek() == "?":
+        while self.peek() in ("*" , "+" , "?"):
             op = self.take()
             if op == "*":
                 node = Star(node)
@@ -235,11 +224,6 @@ class _Parser:
         return node
 
     def parse_atom(self):
-        """atom := charset | '(' union ')'
-
-        Raise RegexError for a missing ')' or an operator with nothing
-        before it (*a, a||b).
-        """
         item = self.peek()
 
         if item is None:
@@ -256,16 +240,10 @@ class _Parser:
                 raise RegexError("( without )")
             self.take()
             return node
-
         raise RegexError("operator '%s' with nothing before it" % item)
 
 
 def parse(regex):
-    """Return the AST of `regex` (a Sym/Concat/Union/Star/Plus/Opt node).
-
-    Steps: tokenize_regex -> insert_concat -> _Parser(items).parse_union(),
-    then raise RegexError if items are left over (a stray ')').
-    """
     items = tokenize_regex(regex)
     items = insert_concat(items)
     if len(items) == 0:
