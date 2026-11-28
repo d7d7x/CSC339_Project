@@ -1,39 +1,13 @@
-"""
-thompson.py -- Stage 1b: Thompson's construction (AST -> epsilon-NFA)
-
-OWNER:     Abdulrahman
-TESTED BY: Yaser (cross-test on Sat Nov 28)
-DEADLINE:  Fri Nov 27 (Yaser needs regex_to_nfa)
-
-Tasks (Work_Split.pdf, Section 3):
-  - class NFA (start, accept, trans) + a global counter for unique state ids
-    -> agree on the shape at the Nov 21/22 meeting
-  - print_nfa(nfa) helper for debugging
-  - Thompson basic rules: char set, concat, union, star
-  - Thompson for + (a.a*) and ? (a|eps)
-  - regex_to_nfa(regex): build the NFA from the AST bottom-up.
-    Every NFA has exactly ONE start and ONE accept state.
-
-Agreed NFA shape (Abdulrahman -> Yaser):
-  NFA.start : int
-  NFA.accept: int
-  NFA.trans : dict[int, list[tuple[frozenset | None, int]]]   (None = epsilon edge)
-
-Rules: Python standard library only, never import re.
-This file returns values or raises errors (print_nfa is only for debugging).
-"""
-
 
 from regex_parser import parse, RegexError  # noqa: F401
 from regex_parser import Sym, Concat, Union, Star, Plus, Opt  # noqa: F401
 
 
 class NFA:
-    """One start state, one accept state."""
 
     def __init__(self, start, accept, trans):
-        self.start = start
-        self.accept = accept
+        self.start = start #the start variable
+        self.accept = accept # accept state
         self.trans = trans
 
 
@@ -42,7 +16,7 @@ _next_state = 0
 
 
 def new_state():
-    """Return a fresh unique integer state id (0, 1, 2, ...)."""
+    #return a fresh unique integer state id (0, 1, 2, ...)
     global _next_state
     s = _next_state
     _next_state += 1
@@ -50,28 +24,30 @@ def new_state():
 
 
 def add_edge(trans, src, label, dst):
-    """Add an edge src --label--> dst to `trans`.
-
-    label is a frozenset of characters, or None for an epsilon edge.
-    """
-    if src not in trans:
+    #add an edge src --label--> dst to "trans"
+    #label is a frozenset of characters or None for an epsilon edge
+    # it will be like this dict = {src : [({lable} , dst)]
+    if src not in trans:  # src must be unique
         trans[src] = []
     if dst not in trans:
         trans[dst] = []
-    trans[src].append((label, dst))
+    trans[src].append((label, dst))  # because trans[src] is list so we append
 
 
 def copy_edges(trans, other):
-    """Copy every edge of the NFA `other` into `trans`."""
+    # copy every edge of the NFA `other` into `trans`
     for state in other.trans:
         if state not in trans:
             trans[state] = []
-        for edge in other.trans[state]:
+        for edge in other.trans[state]: # we don't need to check if edge is not in trans[state], just copy everything
             trans[state].append(edge)
 
 
 def print_nfa(nfa):
-    """Debug helper: print start, accept and every edge."""
+    #Debug helper: print start accept and every edge
+    """nfa.trans = {4: [...], 0: [...], 2: [...], 1: [...]}
+       sorted(nfa.trans)  ->  [0, 1, 2, 4]
+       and sorted(nfa.trans) will give us a new list"""
     print("start:", nfa.start, "  accept:", nfa.accept)
     for state in sorted(nfa.trans):
         for label, target in nfa.trans[state]:
@@ -85,7 +61,7 @@ def print_nfa(nfa):
 # ---- Thompson rules: each returns a new NFA ----
 
 def nfa_charset(chars):
-    """2 states, one edge labelled with the char set.
+    """2 states one edge labelled with the char set.
 
         start --chars--> accept
     """
@@ -109,7 +85,7 @@ def nfa_concat(a, b):
 
 
 def nfa_union(a, b):
-    """New start with epsilon to both; both accepts epsilon to a new accept.
+    """New start with epsilon to both; both accepts epsilon to a new accept
 
                --eps--> a --eps--
         start                     accept
@@ -120,8 +96,8 @@ def nfa_union(a, b):
     trans = {}
     copy_edges(trans, a)
     copy_edges(trans, b)
-    add_edge(trans, start, None, a.start)
-    add_edge(trans, start, None, b.start)
+    add_edge(trans, start, None, a.start) # first branch
+    add_edge(trans, start, None, b.start) # second branch
     add_edge(trans, a.accept, None, accept)
     add_edge(trans, b.accept, None, accept)
     return NFA(start, accept, trans)
