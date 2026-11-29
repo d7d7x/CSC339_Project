@@ -1,66 +1,45 @@
+# scanner.py - runs the DFA on the input text (maximal munch)
+# uses dfa.start, dfa.trans[state][char] and dfa.accept[state] = token name
+# token priority is already done in dfa.py
 
 
-from dataclasses import dataclass
-from typing import Mapping, Protocol, Sequence
-
-
-class DFA(Protocol):
-    """The interface agreed with Yaser; token priority is already resolved."""
-
-    start: int
-    trans: Mapping[int, Mapping[str, int]]
-    accept: Mapping[int, str]
-
-
-@dataclass(frozen=True)
 class Token:
-    lexeme: str
-    name: str
-    line: int
-    col: int
+    def __init__(self, lexeme, name, line, col):
+        self.lexeme = lexeme
+        self.name = name
+        self.line = line
+        self.col = col
 
 
 class LexError(Exception):
-    def __init__(
-        self,
-        char: str,
-        line: int,
-        col: int,
-        *,
-        tokens: Sequence[Token] = (),
-    ) -> None:
+    def __init__(self, char, line, col, tokens):
         self.char = char
         self.line = line
         self.col = col
-        # Keep successful matches so the main program can print partial output.
+        # tokens found before the error, so lexer.py can still print them
         self.tokens = list(tokens)
-        # Keep the exception text compatible with the repository's skeleton.
         super().__init__(f"unexpected {char!r} at Line {line}, col {col}")
 
 
-def scan(dfa: DFA, text: str) -> list[Token]:
-    """Return all matched tokens, including WS, or raise LexError.
-
-    Positions start at 1. Tabs occupy one column. CRLF counts as one newline;
-    LF and standalone CR also start a new line. Only committed matches change
-    the position, so looking ahead and backing up cannot corrupt it.
-    """
-    if dfa.start in dfa.accept:
-        raise ValueError("The DFA start state must not accept an empty token.")
-
-    tokens: list[Token] = []
+def scan(dfa, text):
+    # returns all tokens (WS too) or raises LexError
+    # line and col start at 1, a tab is one column
+    # \r\n counts as one new line, \n alone or \r alone also start a new line
+    tokens = []
     i = 0
-    line = col = 1
+    line = 1
+    col = 1
     after_cr = False
 
     while i < len(text):
         state = dfa.start
         j = i
-        last_match: tuple[int, str] | None = None
+        last_match = None   # (end, token name) of the longest match so far
 
+        # keep going until the dead state, remember the last accepting state
         while j < len(text):
             next_state = dfa.trans.get(state, {}).get(text[j])
-            if next_state is None:  # A missing transition is the dead state.
+            if next_state is None:  # missing transition = dead state
                 break
             state = next_state
             j += 1
@@ -68,13 +47,13 @@ def scan(dfa: DFA, text: str) -> list[Token]:
                 last_match = (j, dfa.accept[state])
 
         if last_match is None:
-            raise LexError(text[i], line, col, tokens=tokens)
+            raise LexError(text[i], line, col, tokens)
 
         last_end, last_name = last_match
         lexeme = text[i:last_end]
         tokens.append(Token(lexeme, last_name, line, col))
 
-        # Advance over the accepted lexeme, not all the characters inspected.
+        # update line/col only for the chars of the lexeme we took
         for char in lexeme:
             if char == "\r":
                 line += 1
@@ -93,21 +72,26 @@ def scan(dfa: DFA, text: str) -> list[Token]:
     return tokens
 
 
-def format_tokens(tokens: Sequence[Token]) -> str:
-    """Build the token table; WS tokens are hidden but still tracked by scan."""
-    rows = [
-        (repr(token.lexeme), token.name, f"Line {token.line}, col {token.col}")
-        for token in tokens if token.name != "WS"
-    ]
-    lexeme_width = max([len("Lexeme")] + [len(row[0]) for row in rows])
-    token_width = max([len("Token")] + [len(row[1]) for row in rows])
-    header = f"{'Lexeme':<{lexeme_width}}  {'Token':<{token_width}}  Position"
-    return "\n".join([header] + [
-        f"{lexeme:<{lexeme_width}}  {name:<{token_width}}  {position}"
-        for lexeme, name, position in rows
-    ])
+def format_tokens(tokens):
+    # table of lexeme, token, position; WS tokens are not printed
+    rows = []
+    for token in tokens:
+        if token.name != "WS":
+            rows.append((repr(token.lexeme), token.name,
+                         f"Line {token.line}, col {token.col}"))
+
+    # column widths fit the longest lexeme and token name
+    lexeme_width = len("Lexeme")
+    token_width = len("Token")
+    for lexeme, name, position in rows:
+        lexeme_width = max(lexeme_width, len(lexeme))
+        token_width = max(token_width, len(name))
+
+    lines = [f"{'Lexeme':<{lexeme_width}}  {'Token':<{token_width}}  Position"]
+    for lexeme, name, position in rows:
+        lines.append(f"{lexeme:<{lexeme_width}}  {name:<{token_width}}  {position}")
+    return "\n".join(lines)
 
 
-def print_tokens(tokens: Sequence[Token]) -> None:
-    """Print the table. lexer.main prints the success/error message separately."""
+def print_tokens(tokens):
     print(format_tokens(tokens))
