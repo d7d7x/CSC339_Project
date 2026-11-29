@@ -1,45 +1,27 @@
-r"""
-regex_parser.py -- Stage 1a: Regex parsing (regex string -> AST)
-
-OWNER:     Abdulrahman
-TESTED BY: Yaser (cross-test on Sat Nov 28)
-DEADLINE:  Fri Nov 27
-
-Tasks (Work_Split.pdf, Section 3):
-  - tokenize_regex: walk the regex left to right -> list of items.
-    Each item is a char set (frozenset of characters) or an operator | * + ? ( )
-  - Character classes [a-z], [0-9], [A-Za-z0-9_] -> ONE char set.
-    Escapes \+ \* \( \) \. \? \| \\ -> literal char; \t \n \r -> tab, LF, CR.
-  - Implicit concatenation: insert an explicit concat operator.
-    Example: ab(c)*d -> a.b.(c)*.d
-  - parse with precedence (recursive descent):  * + ?  >  concat  >  |
-        union   := concat ('|' concat)*
-        concat  := postfix ('.' postfix)*
-        postfix := atom ('*' | '+' | '?')*
-        atom    := charset | '(' union ')'
-    Output AST nodes: Sym, Concat, Union, Star, Plus, Opt
-  - RegexError checks: '(' without ')', stray ')', '[' without ']', empty [],
-    reversed range [z-a], trailing '\', operator with nothing before it (*a, a||b)
-
-Rules: Python standard library only, never import re. This file does not print.
-"""
+# regex_parser.py - regex string -> syntax tree
+# steps: split the regex into items, add the concat operator, then parse
+# precedence: * + ?  then concat  then |
+#   union   := concat ('|' concat)*
+#   concat  := postfix ('.' postfix)*
+#   postfix := atom ('*' | '+' | '?')*
+#   atom    := charset | '(' union ')'
+# also handles classes like [a-z] and escapes like \+ \( \t
+# no re module, only plain python
 
 
-# The explicit concat operator that insert_concat puts between items.
-CONCAT = "·"   # the dot  ·
-OPERATORS = ("|", "*", "+", "?", "(", ")", CONCAT)
+# concat operator that insert_concat puts between items
+# (a real '.' char in the regex becomes a frozenset, so no mix up)
+CONCAT = "."
 
 
 class RegexError(Exception):
-    """Raised for a bad regular expression."""
+    pass
 
 
-# ---- AST nodes ----
-# These shapes are fixed so thompson.py can use them now.
+# tree nodes, thompson.py builds one NFA piece for each type
 
 class Sym:
-    """One char set, e.g. Sym(frozenset('abc'))."""
-
+    # one char set, e.g. Sym(frozenset("abc"))
     def __init__(self, chars):
         self.chars = chars          # frozenset of characters
 
@@ -48,8 +30,7 @@ class Sym:
 
 
 class Concat:
-    """left followed by right."""
-
+    # left then right
     def __init__(self, left, right):
         self.left = left
         self.right = right
@@ -59,8 +40,7 @@ class Concat:
 
 
 class Union:
-    """left | right."""
-
+    # left | right
     def __init__(self, left, right):
         self.left = left
         self.right = right
@@ -70,8 +50,7 @@ class Union:
 
 
 class Star:
-    """child*"""
-
+    # child*
     def __init__(self, child):
         self.child = child
 
@@ -80,8 +59,7 @@ class Star:
 
 
 class Plus:
-    """child+"""
-
+    # child+
     def __init__(self, child):
         self.child = child
 
@@ -90,8 +68,7 @@ class Plus:
 
 
 class Opt:
-    """child?"""
-
+    # child?
     def __init__(self, child):
         self.child = child
 
@@ -99,8 +76,8 @@ class Opt:
         return "Opt(%r)" % (self.child,)
 
 
-# ---- Stage 1a: regex string -> items ----
-
+# regex string -> list of items
+# an item is a frozenset of chars or one of the operators | * + ? ( )
 def tokenize_regex(regex):
     output = []
     i = 0
@@ -127,20 +104,20 @@ def read_char_class(regex, i):
     chars = set()
     j = i + 1
     while j < len(regex) and regex[j] != "]":
-        if j + 2 < len(regex) and regex[j + 1] == "-" and regex[j + 2] != "]": # check if it's range ?
+        if j + 2 < len(regex) and regex[j + 1] == "-" and regex[j + 2] != "]": # is it a range like a-z ?
             start = regex[j]
             end = regex[j + 2]
             if start > end:
                 raise RegexError("reversed range [%s-%s]" % (start, end))
             for n in range(ord(start), ord(end) + 1):
-                chars.add(chr(n)) # n is number (n = 48) so we put chr(n) (chr(n) = '0')
+                chars.add(chr(n))  # n is a number, chr(48) = '0'
             j += 3
         else:
             chars.add(regex[j])
             j += 1
     if j >= len(regex):
         raise RegexError("missing ] for [ at position %d" % i)
-    if not chars: # mean the set is empty
+    if not chars:  # empty set
         raise RegexError("empty [] at position %d" % i)
     return frozenset(chars), j + 1
 
@@ -166,7 +143,7 @@ def insert_concat(items):
                 before_ends = True
 
             current_starts = False
-            if type (current) == frozenset:
+            if type(current) == frozenset:
                 current_starts = True
             if current == "(":
                 current_starts = True
@@ -178,7 +155,7 @@ def insert_concat(items):
     return result
 
 
-class _Parser:
+class Parser:
     def __init__(self, items):
         self.items = items
         self.pos = 0
@@ -213,7 +190,7 @@ class _Parser:
 
     def parse_postfix(self):
         node = self.parse_atom()
-        while self.peek() in ("*" , "+" , "?"):
+        while self.peek() in ("*", "+", "?"):
             op = self.take()
             if op == "*":
                 node = Star(node)
@@ -248,7 +225,7 @@ def parse(regex):
     items = insert_concat(items)
     if len(items) == 0:
         raise RegexError("empty regex")
-    parser = _Parser(items)
+    parser = Parser(items)
     tree = parser.parse_union()
     if parser.peek() is not None:
         raise RegexError("stray ) at item %d" % parser.pos)

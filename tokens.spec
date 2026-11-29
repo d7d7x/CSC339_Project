@@ -1,4 +1,3 @@
-# OWNER: Yaser   (bring to the Nov 21/22 meeting)
 # Order matters: on a tie, the earlier line wins.
 # Order: Spaces, Keywords, ID, NUM, Operators, Delimiters
 # name        regex
