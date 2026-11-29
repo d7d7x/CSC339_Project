@@ -1,16 +1,3 @@
-# regex_parser.py - regex string -> syntax tree
-# steps: split the regex into items, add the concat operator, then parse
-# precedence: * + ?  then concat  then |
-#   union   := concat ('|' concat)*
-#   concat  := postfix ('.' postfix)*
-#   postfix := atom ('*' | '+' | '?')*
-#   atom    := charset | '(' union ')'
-# also handles classes like [a-z] and escapes like \+ \( \t
-# no re module, only plain python
-
-
-# concat operator that insert_concat puts between items
-# (a real '.' char in the regex becomes a frozenset, so no mix up)
 CONCAT = "."
 
 
@@ -18,19 +5,15 @@ class RegexError(Exception):
     pass
 
 
-# tree nodes, thompson.py builds one NFA piece for each type
-
 class Sym:
-    # one char set, e.g. Sym(frozenset("abc"))
     def __init__(self, chars):
-        self.chars = chars          # frozenset of characters
+        self.chars = chars
 
     def __repr__(self):
         return "Sym(%r)" % (sorted(self.chars),)
 
 
 class Concat:
-    # left then right
     def __init__(self, left, right):
         self.left = left
         self.right = right
@@ -40,7 +23,6 @@ class Concat:
 
 
 class Union:
-    # left | right
     def __init__(self, left, right):
         self.left = left
         self.right = right
@@ -50,7 +32,6 @@ class Union:
 
 
 class Star:
-    # child*
     def __init__(self, child):
         self.child = child
 
@@ -59,7 +40,6 @@ class Star:
 
 
 class Plus:
-    # child+
     def __init__(self, child):
         self.child = child
 
@@ -68,7 +48,6 @@ class Plus:
 
 
 class Opt:
-    # child?
     def __init__(self, child):
         self.child = child
 
@@ -76,8 +55,6 @@ class Opt:
         return "Opt(%r)" % (self.child,)
 
 
-# regex string -> list of items
-# an item is a frozenset of chars or one of the operators | * + ? ( )
 def tokenize_regex(regex):
     output = []
     i = 0
@@ -104,20 +81,20 @@ def read_char_class(regex, i):
     chars = set()
     j = i + 1
     while j < len(regex) and regex[j] != "]":
-        if j + 2 < len(regex) and regex[j + 1] == "-" and regex[j + 2] != "]": # is it a range like a-z ?
+        if j + 2 < len(regex) and regex[j + 1] == "-" and regex[j + 2] != "]":
             start = regex[j]
             end = regex[j + 2]
             if start > end:
                 raise RegexError("reversed range [%s-%s]" % (start, end))
             for n in range(ord(start), ord(end) + 1):
-                chars.add(chr(n))  # n is a number, chr(48) = '0'
+                chars.add(chr(n))
             j += 3
         else:
             chars.add(regex[j])
             j += 1
     if j >= len(regex):
         raise RegexError("missing ] for [ at position %d" % i)
-    if not chars:  # empty set
+    if not chars:
         raise RegexError("empty [] at position %d" % i)
     return frozenset(chars), j + 1
 
@@ -128,8 +105,6 @@ def read_escape(c):
 
 
 def insert_concat(items):
-    # we put CONCAT between two pieces when the one before is finished
-    # and the current one starts something new
     result = []
     for k in range(len(items)):
         current = items[k]
@@ -161,13 +136,11 @@ class Parser:
         self.pos = 0
 
     def peek(self):
-        # return the current item or None at the end
         if self.pos < len(self.items):
             return self.items[self.pos]
         return None
 
     def take(self):
-        # return the current item and move forward
         item = self.peek()
         self.pos += 1
         return item

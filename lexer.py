@@ -1,7 +1,3 @@
-# lexer.py - main program
-# usage: python lexer.py tokens.spec input.txt [--dfa]
-# reads the spec, builds the DFA, scans the input and prints the tokens
-
 import argparse
 import os
 import sys
@@ -52,7 +48,6 @@ def main():
     try:
         tokens = scan(dfa, text)
     except LexError as error:
-        # print what was found before the bad char, then the error
         print_tokens(error.tokens)
         print(f"Lexing Error: {error}")
         return 1

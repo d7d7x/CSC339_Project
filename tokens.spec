@@ -1,6 +1,3 @@
-# Order matters: on a tie, the earlier line wins.
-# Order: Spaces, Keywords, ID, NUM, Operators, Delimiters
-# name        regex
 WS            ( |\t|\n|\r)+
 KW_IF         if
 KW_THEN       then

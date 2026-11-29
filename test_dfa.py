@@ -1,8 +1,3 @@
-# test_dfa.py - tests for spec.py and dfa.py
-# run: python test_dfa.py
-# the DFA tests use small NFAs made by hand so the state numbers are easy
-# to follow (same shape as the ones thompson.py gives)
-
 import os
 import tempfile
 
@@ -13,7 +8,6 @@ from thompson import NFA, new_state, add_edge
 from regex_parser import RegexError
 
 
-# NFA for a plain word, "if" is  s -i-> a -eps-> b -f-> c
 def word_nfa(word):
     trans = {}
     start = new_state()
@@ -29,33 +23,30 @@ def word_nfa(word):
     return NFA(start, current, trans)
 
 
-# NFA for [chars]+   s -eps-> a -[chars]-> b -eps-> f  and  b -eps-> a
 def plus_nfa(chars):
     trans = {}
     s, a, b, f = new_state(), new_state(), new_state(), new_state()
     add_edge(trans, s, None, a)
     add_edge(trans, a, frozenset(chars), b)
     add_edge(trans, b, None, f)
-    add_edge(trans, b, None, a)      # loop back
+    add_edge(trans, b, None, a)
     return NFA(s, f, trans)
 
 
 LOWER = "abcdefghijklmnopqrstuvwxyz"
 
 
-# used instead of regex_to_nfa in the last tests, only knows the regexes below
 def fake_regex_to_nfa(regex):
     if regex == "[a-z]+":
         return plus_nfa(LOWER)
-    return word_nfa(regex)           # "if", "==", "="
+    return word_nfa(regex)
 
 
-# run the DFA on the whole text, gives the token name or None
 def run(d, text):
     state = d.start
     for c in text:
         if c not in d.trans[state]:
-            return None              # dead state
+            return None
         state = d.trans[state][c]
     return d.accept.get(state)
 
@@ -155,7 +146,6 @@ if __name__ == "__main__":
     test_closure_and_move()
     test_real_spec_runs()
 
-    # from here on use the hand made NFAs
     dfa.regex_to_nfa = fake_regex_to_nfa
     test_if_vs_id()
     test_longest()
