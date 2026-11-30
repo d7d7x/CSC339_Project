@@ -56,6 +56,13 @@ def main():
     print("Lexing Completed")
     return 0
 
+def run_all_tests():
+    os.chdir(os.path.dirname(os.path.abspath(sys.argv[0])))
+    for name in sorted(os.listdir("tests")):
+        print("\n===== tokens.spec + tests/" + name)
+        sys.argv = [sys.argv[0], "tokens.spec", os.path.join("tests", name)]
+        main()
+    input("\nPress Enter to close")
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run_all_tests() if len(sys.argv) == 1 else main())
